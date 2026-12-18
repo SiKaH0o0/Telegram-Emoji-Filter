@@ -57,7 +57,6 @@ A post is classified under one mood when reactions clearly lean one way (both co
 ---
 
 ## 🛠️ Usage
-1. Install a userscript manager such as **Tampermonkey** or **Violentmonkey**.
-2. Create a new script and paste the full contents of [`telegram-reaction-filter.user.js`](telegram-reaction-filter.user.js).
-3. Filtering is off by default; open any channel you want to filter and click **Enable / Disable Filter in This Channel** in the extension menu to add or remove it (supports multiple channels; menu labels are currently in Chinese).
-4. Click `All` / `Less` at the end of a post's reaction bar to expand or collapse hidden reactions for that message.
+1. [Install the userscript](https://raw.githubusercontent.com/SiKaH0o0/Telegram-Emoji-Filter/main/telegram-reaction-filter.user.js) (Tampermonkey / Violentmonkey).
+2. Filtering is off by default; open any channel you want to filter and click **Enable / Disable Filter in This Channel** in the extension menu to add or remove it (supports multiple channels; menu labels are currently in Chinese).
+3. Click `All` / `Less` at the end of a post's reaction bar to expand or collapse hidden reactions for that message.

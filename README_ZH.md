@@ -14,8 +14,6 @@
 
 ## 📄 过滤规则
 
-> 每条消息按顺序判断、不叠加：先看「不屏蔽条件」；否则优先走 **规则 1**；定不了性时退回走 **规则 2**。
-
 ### 1. 情绪定性屏蔽（优先执行）
 脚本把表情分为 **积极**（如 👍 ❤）、**悲伤/悼念**（如 😢 💔）、**攻击**（如 🤡 👎）、**中立**（如 👀 🤔）四类。
 
@@ -57,6 +55,6 @@
 ---
 
 ## 🛠️ 使用方式
-1. 安装 **Tampermonkey** 或 **Violentmonkey** 等用户脚本管理器，新建脚本并粘贴 [`telegram-reaction-filter.user.js`](telegram-reaction-filter.user.js) 的全部内容保存。
-2. 默认所有频道不过滤；进入想过滤的频道后，在脚本管理器菜单里点击 **在此频道启用过滤** 即可加入过滤名单（支持任意多个频道，再次点击可停用）。
-3. 有表情被隐藏时，可随时点击消息末尾的 `All` / `Less` 展开或收起。
+1. [点击安装脚本](https://raw.githubusercontent.com/SiKaH0o0/Telegram-Emoji-Filter/main/telegram-reaction-filter.user.js)（Tampermonkey / Violentmonkey）。
+2. 默认所有频道不过滤；进入想过滤的频道后，在脚本管理器菜单里点击 **在此频道启用过滤** 即可加入过滤名单（支持多个频道）。
+3. 点击消息末尾的 `All` / `Less` 展开或收起被过滤的表情。
