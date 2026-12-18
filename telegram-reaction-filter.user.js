@@ -96,42 +96,18 @@
     return getReactionCategories(key)[0];
   }
 
-  // 只用于迁移旧版独立开关；用户首次选择新模式后不再保留旧范围。
-  function normalizeLegacySettings(value) {
-    const channels = Object.create(null);
-
-    if (value?.channels && typeof value.channels === 'object' && !Array.isArray(value.channels)) {
-      for (const [channelKey, enabled] of Object.entries(value.channels)) {
-        if (channelKey && typeof enabled === 'boolean') {
-          channels[channelKey] = enabled;
-        }
+  // 白名单模式：默认不过滤，按需将多个频道加入过滤列表并持久化保存。
+  function normalizeSettings(value) {
+    const enabledChannels = [];
+    const seen = new Set();
+    const rawList = Array.isArray(value?.enabledChannels) ? value.enabledChannels : [];
+    for (const channelKey of rawList) {
+      if (typeof channelKey === 'string' && /^-100\d+$/.test(channelKey) && !seen.has(channelKey)) {
+        seen.add(channelKey);
+        enabledChannels.push(channelKey);
       }
     }
-
-    return {
-      enabled: typeof value?.enabled === 'boolean' ? value.enabled : true,
-      channels,
-    };
-  }
-
-  // 全局与指定频道模式互斥；无法识别的局部频道保持停用，避免扩大范围。
-  function normalizeSettings(value) {
-    const moodFilter = typeof value?.moodFilter === 'boolean' ? value.moodFilter : true;
-    if (value?.mode === 'channel') {
-      return {
-        mode: 'channel',
-        channelKey: typeof value.channelKey === 'string' && /^-100\d+$/.test(value.channelKey) ? value.channelKey : null,
-        moodFilter,
-      };
-    }
-
-    const result = { mode: 'global', channelKey: null, moodFilter };
-    const legacy = normalizeLegacySettings(value?.legacySettings ?? (value?.mode ? null : value));
-    if (!legacy.enabled || Object.values(legacy.channels).includes(false)) {
-      // 保守保留旧的禁用范围，直到用户明确选择全局；不会静默重新启用。
-      result.legacySettings = legacy;
-    }
-    return result;
+    return { enabledChannels };
   }
 
   const settingsStore = {
@@ -610,7 +586,7 @@
   }
 
   // 根据情绪定性与比例规则筛选可见回应，并将星星付费回应置于首位。
-  function selectVisibleReactions(reactionGroups, moodFilter = false, options = {}) {
+  function selectVisibleReactions(reactionGroups, options = {}) {
     if (!Array.isArray(reactionGroups)) {
       return null;
     }
@@ -640,22 +616,20 @@
 
     const highestCount = rankedGroups.reduce((highest, { group }) => Math.max(highest, group.count), 0);
 
-    if (moodFilter) {
-      const classification = classifyNewsMood(rankedGroups);
-      if (classification.status === 'pure_neutral') {
-        return [...forcedGroups, ...rankedGroups].map(({ group }) => group);
+    const classification = classifyNewsMood(rankedGroups);
+    if (classification.status === 'pure_neutral') {
+      return [...forcedGroups, ...rankedGroups].map(({ group }) => group);
+    }
+    if (classification.status === 'classified') {
+      const dominantMood = classification.mood;
+      const kept = rankedGroups.filter(({ group }) => {
+        const categories = getReactionCategories(group.key);
+        return categories.includes(dominantMood) || categories.includes('neutral');
+      });
+      if (kept.length < rankedGroups.length || highestCount > LOW_ACTIVITY_MAX_COUNT) {
+        kept.sort((left, right) => right.group.count - left.group.count || left.index - right.index);
       }
-      if (classification.status === 'classified') {
-        const dominantMood = classification.mood;
-        const kept = rankedGroups.filter(({ group }) => {
-          const categories = getReactionCategories(group.key);
-          return categories.includes(dominantMood) || categories.includes('neutral');
-        });
-        if (kept.length < rankedGroups.length || highestCount > LOW_ACTIVITY_MAX_COUNT) {
-          kept.sort((left, right) => right.group.count - left.group.count || left.index - right.index);
-        }
-        return [...forcedGroups, ...kept].map(({ group }) => group);
-      }
+      return [...forcedGroups, ...kept].map(({ group }) => group);
     }
 
     if (highestCount <= LOW_ACTIVITY_MAX_COUNT) {
@@ -684,18 +658,12 @@
   let isStopped = false;
   let lastUrl = window.location.href;
   let menuCommandId = null;
-  let categoryMenuCommandId = null;
   let menusRegistered = false;
+  let registeredMenuLabel = null;
 
-  // 判断当前频道是否启用过滤。
+  // 判断当前频道是否已加入过滤白名单。
   function isChannelEnabled(channelKey) {
-    if (!channelKey) {
-      return false;
-    }
-    if (settings.legacySettings) {
-      return settings.legacySettings.enabled && settings.legacySettings.channels[channelKey] !== false;
-    }
-    return settings.mode === 'global' || settings.channelKey === channelKey;
+    return Boolean(channelKey && settings.enabledChannels.includes(channelKey));
   }
 
   // 优先选择当前仍在布局中显示的普通未选中按钮，避免对 display: none 节点读取计算样式。
@@ -753,6 +721,7 @@
       if (lastChannelKey !== null) {
         pageAdapter.restoreAll();
         lastChannelKey = null;
+        registerMenuCommands();
       }
       return;
     }
@@ -761,6 +730,7 @@
       expandedMessageKeys.clear();
       pageAdapter.restoreAll();
       lastChannelKey = channelKey;
+      registerMenuCommands();
     }
 
     if (!isChannelEnabled(channelKey)) {
@@ -803,7 +773,7 @@
       const buttons = Array.from(list?.children ?? []).filter((child) => child.matches('button.message-reaction'));
       const reactionGroups = pageAdapter.getReactionGroups(message, buttons);
       const isRecent = isRecentTimestamp(pageAdapter.getMessageTimestamp(message));
-      const selectedGroups = selectVisibleReactions(reactionGroups, settings.moodFilter, { isRecent });
+      const selectedGroups = selectVisibleReactions(reactionGroups, { isRecent });
       const expanded = Boolean(messageKey && expandedMessageKeys.has(messageKey));
 
       if (selectedGroups === null) {
@@ -961,9 +931,15 @@
     }
   }
 
-  // 一个范围切换项，加一个独立的同类补充开关；文字表示点击后的操作。
+  // 单个动态菜单项：按当前频道是否已在白名单中显示启用或停用。
   function registerMenuCommands() {
     if (typeof GM_registerMenuCommand !== 'function') {
+      return;
+    }
+
+    const currentChannelKey = pageAdapter.getCurrentChannelKey();
+    const label = currentChannelKey && isChannelEnabled(currentChannelKey) ? '在此频道停用过滤' : '在此频道启用过滤';
+    if (menusRegistered && registeredMenuLabel === label) {
       return;
     }
 
@@ -972,40 +948,28 @@
         return;
       }
       unregisterMenuCommand(menuCommandId);
-      unregisterMenuCommand(categoryMenuCommandId);
       menuCommandId = null;
-      categoryMenuCommandId = null;
       menusRegistered = false;
+      registeredMenuLabel = null;
     }
-    const switchToGlobal = settings.mode === 'channel' || Boolean(settings.legacySettings);
-    const label = switchToGlobal ? '切换到全局过滤' : '切换到当前频道过滤';
+
     menuCommandId = GM_registerMenuCommand(label, () => {
       if (isStopped) {
         return;
       }
       // 点击时重新判断页面，不能沿用注册菜单时的频道。
-      const toGlobal = settings.mode === 'channel' || Boolean(settings.legacySettings);
-      const channelKey = toGlobal ? null : pageAdapter.getCurrentChannelKey();
-      if (!toGlobal && !channelKey) {
-        window.alert('请先打开要过滤的频道正文，再切换到当前频道过滤。');
+      const channelKey = pageAdapter.getCurrentChannelKey();
+      if (!channelKey) {
+        window.alert('请先打开要过滤的频道正文。');
         return;
       }
-      const nextSettings = { mode: toGlobal ? 'global' : 'channel', channelKey, moodFilter: settings.moodFilter };
+      const alreadyEnabled = isChannelEnabled(channelKey);
+      const nextChannels = alreadyEnabled
+        ? settings.enabledChannels.filter((key) => key !== channelKey)
+        : [...settings.enabledChannels, channelKey];
+      const nextSettings = { enabledChannels: nextChannels };
       if (!settingsStore.write(nextSettings)) {
-        window.alert('设置保存失败，过滤模式未改变。请稍后重试。');
-        return;
-      }
-      settings = nextSettings;
-      expandedMessageKeys.clear();
-      registerMenuCommands();
-      runReconcile();
-    });
-    const categoryLabel = settings.moodFilter ? '关闭情绪定性屏蔽' : '开启情绪定性屏蔽';
-    categoryMenuCommandId = GM_registerMenuCommand(categoryLabel, () => {
-      if (isStopped) return;
-      const nextSettings = { ...settings, moodFilter: !settings.moodFilter };
-      if (!settingsStore.write(nextSettings)) {
-        window.alert('设置保存失败，情绪定性屏蔽开关未改变。请稍后重试。');
+        window.alert('设置保存失败，频道过滤状态未改变。请稍后重试。');
         return;
       }
       settings = nextSettings;
@@ -1014,6 +978,7 @@
       runReconcile();
     });
     menusRegistered = true;
+    registeredMenuLabel = label;
   }
 
   // 启动页面变化监听并应用回应过滤。
@@ -1071,9 +1036,8 @@
     }
     unregisterMenuCommand(menuCommandId);
     menuCommandId = null;
-    unregisterMenuCommand(categoryMenuCommandId);
-    categoryMenuCommandId = null;
     menusRegistered = false;
+    registeredMenuLabel = null;
     styleElement?.remove?.();
     styleElement = null;
     styleInjected = false;

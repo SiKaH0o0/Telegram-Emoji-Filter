@@ -1,49 +1,63 @@
-过滤掉一些“格格不入”的表情回复      （起因是在新闻频道看到了太多逆天的emoji回复）
+# Telegram Emoji Filter
+
+English | [中文](README_ZH.md)
+
+A userscript to filter out-of-place emoji reactions on Telegram Web A channels (born from seeing too many absurd reactions under news posts).
 
 ---
 
-#### ⚠️注意事项
-仅适用于网页端
-只过滤频道正文消息的表情回应（评论区、群聊、私聊不过滤） 
-
-全局模式处理所有频道；当前频道模式只处理选定的那个频道（在tempermonkey面板里切换）
+## ⚠️ Notes
+- **Web only**: Works only on **Telegram Web A** (`https://web.telegram.org/a/`).
+- **Channel posts only**: Does not affect comment sections, groups, or private chats. Only changes local display — never sends or modifies reactions.
 
 ---
 
-#### 📄过滤规则
+## 📄 Filtering Rules
 
-脚本把表情分为 **积极**（如 👍 ❤）、**悲伤**（如 😢 💔）、**攻击**（如 🤡 👎）、**中立**（如 👀 🤔）四类。
+> Rules are applied in order (not stacked): exceptions are checked first; otherwise **Rule 1** runs first, and **Rule 2** only applies if a post cannot be classified.
 
-当三类情绪总票数 ≥ 10、情绪票占总票数 ≥ 40%，且某类情绪占三类总票 **≥ 70%** 时，会直接给这条新闻定性：
+### 1. Mood-Based Filtering (Applied first)
+Reactions are grouped into **Positive** (e.g. 👍 ❤), **Grief** (e.g. 😢 💔), **Attack** (e.g. 🤡 👎), and **Neutral** (e.g. 👀 🤔).
 
-| 新闻定性 | 处理规则 |
+A post is classified under one mood when reactions clearly lean one way (both conditions met):
+- Positive + Grief + Attack ≥ 10 votes, and ≥ 40% of all reactions
+- One of the three makes up **≥ 70%** of those mood votes
+
+| Post Mood | Action |
 | --- | --- |
-| 积极 | 屏蔽攻击和悲伤类，保留积极和中立表情 |
-| 悲伤 | 屏蔽积极和攻击类，保留悲伤和中立表情 |
-| 攻击 | 屏蔽积极和悲伤类，保留攻击和中立表情 |
+| Positive | Hide Attack & Grief; keep all Positive & Neutral |
+| Grief | Hide Positive & Attack; keep all Grief & Neutral |
+| Attack | Hide Positive & Grief; keep all Attack & Neutral |
 
 <details>
-<summary>查看完整表情分类</summary>
+<summary>View full reaction categories (73 standard emojis)</summary>
 
-- **积极**：❤ 👍 🥰 👏 🎉 🤩 👌 😍 ❤‍🔥 💯 🏆 🍾 💋 🤝 🤗 🫡 🆒 💘 😘 🐳 🔥 😎
-- **悲伤 / 悼念 / 祈福**：😢 😭 💔 😨 🙏 🕊 🫡
-- **攻击**：🤣 🥱 🤡 💩 🤮 🖕 👎 😁 🤬 😡 😴 🤓 🤪 🙉 🙊 👻 💊
-- **中立**：🤔 🤯 😱 👀 🌚 🗿 等其余表情
+- **Positive**: ❤ 👍 🥰 👏 🎉 🤩 👌 😍 ❤‍🔥 💯 🏆 🍾 💋 🤝 🤗 🫡 🆒 💘 😘 🐳 🔥 😎
+- **Grief**: 😢 😭 💔 😨 🙏 🕊 🫡
+- **Attack**: 🤣 🥱 🤡 💩 🤮 🖕 👎 😁 🤬 😡 😴 🤓 🤪 🙉 🙊 👻 💊
+- **Neutral**: 🤔 🤯 😱 👀 🌚 🗿 and all other reactions
 
-*(注：`🫡` 同时属于积极与悲伤类，计票时各算 0.5)*
+*(Note: `🫡` belongs to both Positive and Grief, weighted 0.5 each when classifying.)*
 
 </details>
 
-##### 争议贴 / 未定性或关闭情绪屏蔽时（按比例筛选）
+### 2. Count-Ratio Filtering (Fallback when unclassified)
 
-| 条件 | 保留规则 |
+| Condition | Keep Rule |
 | --- | --- |
-| 最热门表情人数 ≤15 | 保留全部表情回复 |
-| 最热门表情人数 >15，表情种类 >4 | 保留达到最热门表情人数的 20%，且人数 >10 的表情 |
-| 最热门表情人数 >15，表情种类 ≤4 | 保留达到最热门表情人数的 10%，且人数 >5 的表情 |
+| Top reaction count ≤ 15 | Keep all reactions |
+| Top reaction count > 15, > 4 types | Keep reactions ≥ 20% of top count and > 10 |
+| Top reaction count > 15, ≤ 4 types | Keep reactions ≥ 10% of top count and > 5 |
 
-##### 以下情况不屏蔽
-- **刚发布 5 分钟以内**的消息：保留全部表情
-- **纯吃瓜贴**（中立表情占 60% 以上）：保留全部表情
-- **付费星星**始终保留在最前，不参与筛选
-- 被隐藏的表情可随时点击消息末尾的 `All` / `Less` 查看
+### 3. Exceptions (Not Filtered)
+- **Posts published within the last 5 minutes**: Keep all reactions.
+- **Pure neutral/gossip posts** (Neutral > 60%): Keep all reactions.
+- **Paid Stars**: Always kept first and excluded from calculations.
+
+---
+
+## 🛠️ Usage
+1. Install a userscript manager such as **Tampermonkey** or **Violentmonkey**.
+2. Create a new script and paste the full contents of [`telegram-reaction-filter.user.js`](telegram-reaction-filter.user.js).
+3. Filtering is off by default; open any channel you want to filter and click **Enable / Disable Filter in This Channel** in the extension menu to add or remove it (supports multiple channels; menu labels are currently in Chinese).
+4. Click `All` / `Less` at the end of a post's reaction bar to expand or collapse hidden reactions for that message.
